@@ -33,6 +33,28 @@ def test_yahoo_discovery_uses_each_nba_slate_even_when_featured_preview_is_only_
     assert len(calls)==2 and all(q['sport']==['nba'] and q['scope']==['public'] for q in calls)
     assert {q['seriesId'][0] for q in calls}=={'1','2'}
 
+def test_yahoo_discovery_uses_series_start_when_lobby_earliest_time_is_wrong(monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from urllib.parse import urlparse,parse_qs
+    html,tip=yahoo_lobby();lobby=json.loads(html)
+    first,second=lobby['ContestSeriesStore'][0]['series'][:2]
+    first['series']['startTime']=tip
+    first['earliestStartTime']=tip-86400000
+    second['series']['startTime']=tip+86400000
+    second['earliestStartTime']=tip
+    calls=[]
+    def public_list(url):
+        sid=parse_qs(urlparse(url).query)['seriesId'][0];calls.append(sid)
+        assert sid=='1', 'Tomorrow\'s series must not block tonight\'s refresh'
+        return SimpleNamespace(json=lambda:{'contests':{'result':[{
+            'id':101,'sportCode':'nba','seriesId':1,'slateType':'MULTI_GAME',
+            'scope':'public','state':'upcoming','startTime':tip}],'error':None}})
+    monkeypatch.setattr('pipeline.refresh.fetch',public_list)
+    actual=discover(json.dumps(lobby,separators=(',',':')),'2026-10-25')
+    assert calls==['1']
+    assert actual==[{'seriesId':'1','contestId':'101','gameCount':7,'firstTip':'2026-10-25T21:00:00Z'}]
+
 @pytest.mark.parametrize('change', ['sport','series','single_game','private','started','date','empty','error'])
 def test_yahoo_discovery_reports_unmatched_or_failed_lookup_instead_of_silently_dropping_nba(monkeypatch,change):
     from types import SimpleNamespace
