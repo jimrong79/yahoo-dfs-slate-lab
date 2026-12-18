@@ -56,6 +56,12 @@ DraftKings selects players once and enforces position coverage before assigning 
 
 Snapshots older than two hours, official injury reports older than three hours, and archived dates block generation. Failed platform refreshes preserve that platform's previous per-slate successful timestamps and do not stop the other platform. Partial source availability publishes salaries; generation depends on the selected method's available forecasts and required injury/lineup reports. When no players meet the data checks, the table initially shows the full salary pool. Raw source HTML/PDFs are not published.
 
+Yahoo salary rows with contradictory team/opponent/game fields are excluded
+and named in a website warning. Their assignments and forecasts are never
+guessed. At most 5% of rows may be excluded, with at least 20 players and both
+teams in every game retained; other schema or contest mismatches still fail.
+Trained mode also warns when whole games have no matching model forecasts.
+
 ## Weekly results
 
 [Weekly results](https://jimrong79.github.io/yahoo-dfs-slate-lab/results.html) publishes the owner's approved aggregate NBA results: entry fees, payouts, profit, ROI, cash rate, a cumulative-profit graph, and weekly/contest-type breakdowns. It is public and does not require sign-in. The builder's GitHub authentication is unchanged. No raw exports, entry IDs, contest IDs, player lineups, or account credentials are published.

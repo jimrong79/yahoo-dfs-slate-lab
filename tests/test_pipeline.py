@@ -143,6 +143,30 @@ def test_identity_normalization_and_duplicate_salary_rejection():
     args=list(slate_inputs());args[1]+='0,Player,0,PG,10,GS,LAL,GS@LAL,10,\r\n'
     with pytest.raises(ValueError,match='identity'):make_slate(*args)
 
+
+def test_conflicting_salary_row_is_excluded_without_rewriting_the_player():
+    args=list(slate_inputs())
+    args[1]=args[1].replace('19,Player,19,PG,10,GS,LAL,GS@LAL',
+                          '19,Player,19,PG,10,LAL,GS,GS@LAL')
+    original=make_slate(*args)
+    args[1]+='traded,Jordan,Poole,PG,20,NO,LAL,GS@LAL,20,\r\n'
+    result=make_slate(*args)
+    assert result['players']==original['players']
+    assert result['salaryExclusions']==[dict(id='traded',name='Jordan Poole',team='NOP',
+        opponent='LAL',game='GSW@LAL',reason='conflicting_matchup')]
+    # A duplicate ID or invalid eligibility cannot hide behind quarantine.
+    args[1]+='traded,Jordan,Poole,PG,20,NO,LAL,GS@LAL,20,\r\n'
+    with pytest.raises(ValueError,match='identity'):make_slate(*args)
+
+
+def test_salary_quarantine_rejects_broad_or_team_removing_conflicts():
+    args=list(slate_inputs())
+    args[1]+='a,Trade,A,PG,20,NO,LAL,GS@LAL,20,\r\nb,Trade,B,PG,20,NO,LAL,GS@LAL,20,\r\n'
+    with pytest.raises(ValueError,match='5%'):make_slate(*args)
+    args=list(slate_inputs())
+    args[1]+='a,Trade,A,PG,20,NO,LAL,GS@LAL,20,\r\n'
+    with pytest.raises(ValueError,match='remove a team'):make_slate(*args)
+
 def test_combined_separates_missing_forecasts_from_actual_injury_flags():
     args=list(slate_inputs());args[4][('player0','GSW')]='projected'
     del args[3][('player0','GSW')]

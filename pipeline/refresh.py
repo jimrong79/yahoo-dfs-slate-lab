@@ -347,14 +347,23 @@ def make_slate(contest, csv_text, sports, fuel, starters, injuries, coverage, da
     by_matchup={g['matchup']:g for g in games}
     reader=csv.DictReader(io.StringIO(csv_text.lstrip('\ufeff')))
     if not {'ID','First Name','Last Name','Position','Salary','Team','Opponent','Game','FPPG','Injury Status'}.issubset(reader.fieldnames or []):raise ValueError('Yahoo salary schema changed.')
-    players=[];seen=set()
+    players=[];seen=set();excluded=[]
     for p in reader:
         name=p['First Name']+' '+p['Last Name']; t=team(p['Team']); opponent=team(p['Opponent']); identity=(key(name),t)
         matchup='@'.join(team(x) for x in p['Game'].split('@'))
         salary=int(p['Salary']); position=p['Position']; pid=p['ID']
-        if matchup not in by_matchup or {t,opponent}!=set(matchup.split('@')):raise ValueError('Yahoo player matchup does not match the contest schedule.')
-        if pid in seen or position not in POSITIONS or not 10<=salary<=200:raise ValueError('Invalid Yahoo player identity, position, or salary.')
+        if matchup not in by_matchup:raise ValueError('Yahoo player matchup does not match the contest schedule.')
+        if not pid or pid in seen or not name.strip() or position not in POSITIONS or not 10<=salary<=200:raise ValueError('Invalid Yahoo player identity, position, or salary.')
         seen.add(pid)
+        if t == opponent or {t,opponent}!=set(matchup.split('@')):
+            # Yahoo can update a traded player's team before its contest game.
+            # Keep the original evidence, but never invent the player's new
+            # opponent, eligibility, or salary by repairing that row.
+            if t not in TEAM_NAMES.values() or opponent not in TEAM_NAMES.values():
+                raise ValueError('Yahoo salary row contains an unknown team.')
+            excluded.append({'id':pid,'name':name,'team':t,'opponent':opponent,
+                             'game':matchup,'reason':'conflicting_matchup'})
+            continue
         a,b=sports.get(identity),fuel.get(identity)
         if a and a['matchup']!=matchup:a=None
         if b and b['opponent']!=opponent:b=None
@@ -374,6 +383,15 @@ def make_slate(contest, csv_text, sports, fuel, starters, injuries, coverage, da
                         'providerFlagsClear':yahoo_status in {'','NONE','P','PROBABLE','ACTIVE'} and (not b or b['badge'] in {'','P','PROBABLE'}),
                         'newPlayer':float(p['FPPG'])==0,'historicalAverage':float(p['FPPG'])})
     if len(players)<20:raise ValueError('Yahoo salary pool is incomplete.')
+    if len(excluded) > .05 * len(seen):
+        raise ValueError('Yahoo matchup conflicts exceed 5% of the salary pool; refusing an incomplete slate.')
+    if excluded:
+        # Every advertised game must retain both teams after quarantine.
+        represented={(p['game'],p['team']) for p in players}
+        if any((g['matchup'],g[side]) not in represented for g in games for side in ('away','home')):
+            raise ValueError('Yahoo matchup quarantine would remove a team from the contest.')
+        names=', '.join(p['name'] for p in excluded)
+        print(f'::warning::Yahoo slate {contest["seriesId"]}: excluded {len(excluded)} contradictory salary rows: {names}',flush=True)
     ready=all(coverage.get(g[k])=='submitted' for g in games for k in ['away','home']) and sum(p['sourceCount']==2 for p in players)>=8
     combined_ready=all(coverage.get(g[k])=='submitted' for g in games for k in ['away','home']) and bool(starters)
     return {'schemaVersion':1,'platform':'yahoo','id':str(contest['seriesId']),'contestId':str(contest['id']),'contestTitle':contest['title'],
@@ -382,6 +400,7 @@ def make_slate(contest, csv_text, sports, fuel, starters, injuries, coverage, da
             'readinessReason':None if ready else 'Some team injury reports or daily projections are not ready.',
             'combinedReady':combined_ready,
             'combinedReadinessReason':None if combined_ready else 'Combined is waiting for current starting lineups or official team injury reports.',
+            'salaryExclusions':excluded,
             'injuryReportedAt':reported,'model':{'id':'live-consensus-v1','name':'Daily consensus','version':'1.0',
             'description':'Equal weight current SportsLine component stats converted to Yahoo scoring and Daily Fantasy Fuel FanDuel projections. Both platforms use the same NBA scoring. Optional private-model predictions are supplied in a separate dated export.',
             'validatedProfitability':False},'sources':source_info,'games':games,'players':players}

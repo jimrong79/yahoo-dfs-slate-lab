@@ -6,6 +6,7 @@ import { platformRules, money } from './platforms.js';
 import { defaultBuildSettings } from './build-settings.js';
 import { selectProjection, projectionLabel, sourceLabel, playerSourceLabel, comparisonTotals, lineupModelProblem, lineupBettingProblem } from './projections.js';
 import {hybridExplanation} from './hybrid.js';
+import {coverageWarnings} from './coverage.js';
 
 const icons = { LayoutDashboard, Bookmark, ChartNoAxesCombined, Sparkles, ChevronRight, CircleHelp, RefreshCw, CalendarDays, ChevronDown, SlidersHorizontal, Search, LockKeyhole, Ban, Info, ArrowUpRight, ShieldCheck, WandSparkles, ArrowRight, Copy, Download, X, Check };
 const $ = id => document.getElementById(id);
@@ -48,7 +49,7 @@ function updateStatus() {
   const problem = slateProblem(state.slate);
   const failed = state.catalog?.status === 'refresh_failed' || state.catalog?.platformErrors?.[rules().id];
   const feedFailure = state.slate?.sourceHealth?.status === 'unavailable' ? state.slate.sourceHealth.message : '';
-  const warning = [...new Set([problem, feedFailure, failed ? 'The last automatic refresh failed. Showing the previous snapshot; check its time before using it.' : ''].filter(Boolean))].join(' ');
+  const warning = [...new Set([problem, feedFailure, ...coverageWarnings(state.slate), failed ? 'The last automatic refresh failed. Showing the previous snapshot; check its time before using it.' : ''].filter(Boolean))].join(' ');
   $('notice').hidden = !warning; $('notice').textContent = warning; $('notice').classList.toggle('error', !!problem);
   $('snapshot-help').hidden = !(/snapshot|official injury report|automatic refresh|feed unavailable/.test(warning) && !/trained-model/.test(warning));
   const hasSlate = !!state.slate;
